@@ -377,7 +377,7 @@
   </form>
 </dialog>
 
-<script src="parser.js?v=7dcb3d0580"></script>
+<script src="parser.js?v=c2303ac1eb"></script>
 <script>
 (function () {
   'use strict';
@@ -406,7 +406,7 @@
   var state = {
     month: monthKey(new Date()),
     mode: 'loading',          // loading | cloud | local
-    buckets: { month: new Map(), sets: new Map(), invest: new Map(), loan: new Map(), due: new Map(), save: new Map(), local: new Map() },
+    buckets: { month: new Map(), sets: new Map(), invest: new Map(), loan: new Map(), due: new Map(), save: new Map(), expense: new Map(), budget_add: new Map(), local: new Map() },
     pendingDelete: null,
     busy: false
   };
@@ -499,8 +499,8 @@
     coll.where('kind', '==', 'budget_set').onSnapshot(function (snap) {
       state.buckets.sets = snapToMap(snap); if (!snap.metadata.fromCache) cleared(); render();
     }, function (e) { clearTimeout(waiting); onDbError(e); });
-    // Running balances need every month's entries, not just this month's.
-    ['invest', 'loan', 'due', 'save'].forEach(function (k) {
+    // Running balances and last months' leftovers need every month's entries, not just this month's.
+    ['invest', 'loan', 'due', 'save', 'expense', 'budget_add'].forEach(function (k) {
       coll.where('kind', '==', k).onSnapshot(function (snap) {
         state.buckets[k] = snapToMap(snap); render();
       }, onDbError);
@@ -569,7 +569,10 @@
     fill.classList.toggle('over', s.remaining < 0);
 
     $('subLine').textContent = s.hasBudget
-      ? (s.remaining < 0 ? money(-s.remaining) + ' over a ' : 'of a ') + money(s.budget) + ' budget · ' + money(s.spent) + ' spent'
+      ? (s.remaining < 0 ? money(-s.remaining) + ' over a ' : 'of a ') + money(s.budget) + ' budget' +
+        (s.loanIn || s.dueOut ? ' (' + money(s.baseBudget) + (s.loanIn ? (s.loanIn > 0 ? ' + ' : ' − ') + money(Math.abs(s.loanIn)) + ' loan' : '') +
+          (s.dueOut ? (s.dueOut > 0 ? ' − ' : ' + ') + money(Math.abs(s.dueOut)) + ' lent' : '') + ')' : '') +
+        ' · ' + money(s.spent) + ' spent'
       : (s.spent > 0 ? money(s.spent) + ' spent · no budget set yet' : 'No budget set yet');
 
     var daily = '';
@@ -581,7 +584,11 @@
     $('daily').textContent = daily;
 
     $('sBudget').textContent = money(s.budget);
-    $('sBudgetNote').textContent = s.added ? (s.added > 0 ? '+' : '') + money(s.added) + ' changed' : '';
+    var bn = [];
+    if (s.added) bn.push((s.added > 0 ? '+' : '') + money(s.added) + ' changed');
+    if (s.loanIn) bn.push((s.loanIn > 0 ? '+' : '') + money(s.loanIn) + ' loan');
+    if (s.dueOut) bn.push((s.dueOut > 0 ? '−' + money(s.dueOut) + ' lent' : '+' + money(-s.dueOut) + ' paid back'));
+    $('sBudgetNote').textContent = bn.join(' · ');
     $('sSpent').textContent = money(s.spent);
     $('sSpentNote').textContent = s.budget > 0 ? Math.round((s.spent / s.budget) * 100) + '% of budget' : '';
     $('sInvest').textContent = money(s.investTotal);
@@ -594,8 +601,13 @@
     $('sSave').textContent = money(s.saveTotal);
     $('sSaveNote').textContent = potNote(s.saveMonth, 'all time');
 
-    var monthEntries = entries.filter(function (e) { return e.month === state.month; })
-      .sort(function (a, b) { return b.ts - a.ts; });
+    var monthEntries = entries.filter(function (e) { return e.month === state.month; });
+    if (s.carryIn) {
+      var mp = state.month.split('-');
+      monthEntries.push({ id: 'carry', virtual: true, kind: 'save', amount: s.carryIn.amount, label: '', text: '',
+        day: state.month + '-01', ts: new Date(+mp[0], +mp[1] - 1, 1).getTime(), from: s.carryIn.from });
+    }
+    monthEntries.sort(function (a, b) { return b.ts - a.ts; });
     var list = $('list');
     list.textContent = '';
     $('empty').hidden = monthEntries.length > 0 || state.mode === 'loading';
@@ -607,16 +619,21 @@
         rows = document.createElement('div'); rows.className = 'rows';
         list.appendChild(h); list.appendChild(rows);
       }
-      var info = describe(e);
+      var info = e.virtual
+        ? { label: 'Left over from ' + monthName(e.from).split(' ')[0] + ' → Savings', amt: '+' + money(e.amount) }
+        : describe(e);
       var row = document.createElement('div'); row.className = 'row ' + e.kind;
       var dot = document.createElement('span'); dot.className = 'dot';
       var open = document.createElement('button'); open.type = 'button'; open.className = 'open';
       open.setAttribute('aria-label', 'Change ' + info.label + ', ' + info.amt);
-      open.addEventListener('click', function () { openEdit(e); });
+      open.addEventListener('click', function () {
+        if (e.virtual) { say('What was left of ' + monthName(e.from) + '’s budget moves to Savings by itself. Change last month’s entries to change it.', 7000); return; }
+        openEdit(e);
+      });
       var what = document.createElement('div'); what.className = 'what';
       var b = document.createElement('b'); b.textContent = info.label;
       var sm = document.createElement('small');
-      sm.textContent = new Date(e.ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + (e.text ? ' · “' + e.text + '”' : '');
+      sm.textContent = e.virtual ? 'Moved automatically' : new Date(e.ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + (e.text ? ' · “' + e.text + '”' : '');
       what.appendChild(b); what.appendChild(sm);
       var amt = document.createElement('span'); amt.className = 'amt'; amt.textContent = info.amt;
       var del = document.createElement('button'); del.type = 'button';
@@ -626,7 +643,8 @@
       del.setAttribute('aria-label', confirming ? 'Confirm delete ' + info.label : 'Delete ' + info.label);
       del.addEventListener('click', function () { onDelete(e.id); });
       open.appendChild(what); open.appendChild(amt);
-      row.appendChild(dot); row.appendChild(open); row.appendChild(del);
+      row.appendChild(dot); row.appendChild(open);
+      if (e.virtual) row.appendChild(document.createElement('span')); else row.appendChild(del);
       rows.appendChild(row);
     });
   }
@@ -1151,22 +1169,26 @@
     totalWhich = which;
     var s = P.summarize(allEntries(), state.month), m = monthName(state.month);
     var cfg = {
-      budget: { t: 'Change budget', l: 'Budget for ' + m + ' (৳)', v: s.budget,
-        h: 'It stays the same for the next months until you change it again.' },
+      budget: { t: 'Change budget', l: 'Budget for ' + m + ' (৳)', v: s.baseBudget,
+        h: 'It stays the same for the next months until you change it again. Loans you take this month are added on top, money you lend is taken off, and whatever is left at the end of the month moves to Savings.' },
       spent: { t: 'Change spent', l: 'Total spent in ' + m + ' (৳)', v: s.spent,
         h: 'Your entries stay as they are. One “Adjusted by hand” entry makes up the difference.' },
       invest: { t: 'Change invested', l: 'Total invested (৳)', v: s.investTotal,
         h: 'Your entries stay as they are. One “Adjusted by hand” entry makes up the difference.' },
       loan: { t: 'Loan · money you owe', l: 'Total you owe now (৳)', v: s.loanTotal,
-        h: 'Say “Rahim theke 5000 loan nilam” to add, “Rahim ke 1000 ferot dilam” or “kisti 2000” when you pay back. To fix the total, type it below.' },
+        h: 'A loan you take is added to this month’s budget; paying it back takes it out. Say “Rahim theke 5000 loan nilam”, or “Rahim ke 1000 ferot dilam” / “kisti 2000” when you pay back. To fix the total, type it below.' },
       due: { t: 'Dues · money owed to you', l: 'Total owed to you now (৳)', v: s.dueTotal,
-        h: 'Say “Karim 500 pabo” or “Karim ke 500 dhar dilam” to add, “Karim 500 ferot dilo” when it comes back. To fix the total, type it below.' },
+        h: 'Money you lend comes out of this month’s budget; when it is paid back it goes in again. Say “Karim ke 500 dhar dilam” or “Karim 500 pabo”, and “Karim 500 ferot dilo” when it comes back. To fix the total, type it below.' },
       save: { t: 'Savings', l: 'Total saved now (৳)', v: s.saveTotal,
-        h: 'Say “save 2000” to add, “savings theke 500 tullam” to take out. To fix the total, type it below.' }
+        h: 'What is left of each month’s budget moves here at the start of the next month. Say “save 2000” to add more, “savings theke 500 tullam” to take out. To fix the total, type it below.' }
     }[which];
     var box = $('totalPeople');
     box.textContent = '';
     var plist = POT[which] ? people(which) : [];
+    if (which === 'save') {
+      var lo = r2(s.leftovers.reduce(function (t, l) { return t + l.amount; }, 0));
+      if (lo) plist.unshift({ name: 'Left over from monthly budgets', sum: lo });
+    }
     plist.forEach(function (x) {
       var r = document.createElement('div'), n = document.createElement('span'), a = document.createElement('b');
       n.textContent = x.name || (which === 'save' ? 'General' : 'Not named');
@@ -1201,7 +1223,7 @@
     var s = P.summarize(allEntries(), state.month);
     var it;
     if (totalWhich === 'budget') {
-      if (s.hasBudget && r2(a) === s.budget) { closeDlg($('totalDlg')); return; }
+      if (s.hasBudget && r2(a) === s.baseBudget) { closeDlg($('totalDlg')); return; }
       it = { kind: 'budget_set', amount: r2(a), label: 'Budget (set by hand)' };
     } else {
       var t = TOTAL_OF[totalWhich];

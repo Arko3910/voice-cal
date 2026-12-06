@@ -277,41 +277,79 @@
   }
 
   /* Month maths. entries: [{kind, amount, month: "YYYY-MM", ts}]
-     - Budget carries forward: the latest "budget_set" on or before the month,
+     - Budget carries forward: the latest "budget_set" before the month,
        then that month's adds and sets in order.
+     - Loans taken this month add to this month's budget (paying back takes it out);
+       money lent this month (dues) comes out of it (being paid back puts it in).
+       That only counts for the month it happened in.
      - Expenses come out of the budget.
-     - Investments, loans (you owe), dues (owed to you) and savings are separate
-       running balances and do not reduce the budget. */
+     - What is left of a month's budget moves to Savings in the next month.
+     - Investments, loans, dues and savings are also running balances of their own. */
+  function nextMonth(k) {
+    var y = +k.slice(0, 4), m = +k.slice(5, 7) + 1;
+    if (m > 12) { m = 1; y++; }
+    return y + '-' + (m < 10 ? '0' : '') + m;
+  }
+  var r2 = function (n) { return Math.round(n * 100) / 100; };
+
   function summarize(entries, monthKey) {
     // Month first, then time: a later fix to an old month never outranks a newer month's budget.
     var list = entries.slice().sort(function (a, b) {
       return a.month < b.month ? -1 : a.month > b.month ? 1 : a.ts - b.ts;
     });
-    var budget = 0, hasBudget = false;
+
+    // One month's budget, from the budget carried in and that month's own entries.
+    function monthCore(m) {
+      var budget = 0, has = false;
+      list.forEach(function (e) { if (e.kind === 'budget_set' && e.month < m) { budget = e.amount; has = true; } });
+      var added = 0, spent = 0, loanIn = 0, dueOut = 0, investMonth = 0;
+      list.forEach(function (e) {
+        if (e.month !== m) return;
+        if (e.kind === 'budget_set') { budget = e.amount; has = true; added = 0; }
+        else if (e.kind === 'budget_add') { budget += e.amount; added += e.amount; has = true; }
+        else if (e.kind === 'expense') spent += e.amount;
+        else if (e.kind === 'invest') investMonth += e.amount;
+        // A balance fixed by hand is a correction, not money in or out this month.
+        else if (e.kind === 'loan' && e.label !== 'Adjusted by hand') loanIn += e.amount;
+        else if (e.kind === 'due' && e.label !== 'Adjusted by hand') dueOut += e.amount;
+      });
+      var total = budget + loanIn - dueOut;
+      return { base: budget, hasBudget: has || loanIn !== 0 || dueOut !== 0, added: added, spent: spent,
+               loanIn: loanIn, dueOut: dueOut, investMonth: investMonth, budget: total, remaining: total - spent };
+    }
+
+    // Leftovers of the months before this one, each moved into the month after it.
+    var leftovers = [], seen = {};
     list.forEach(function (e) {
-      if (e.kind === 'budget_set' && e.month < monthKey) { budget = e.amount; hasBudget = true; }
+      if (e.month >= monthKey || seen[e.month]) return;
+      seen[e.month] = true;
+      var c = monthCore(e.month), to = nextMonth(e.month);
+      if (c.hasBudget && r2(c.remaining) > 0 && to <= monthKey) leftovers.push({ from: e.month, to: to, amount: r2(c.remaining) });
     });
-    var spent = 0, investMonth = 0, investTotal = 0, added = 0;
-    var pots = { loan: [0, 0], due: [0, 0], save: [0, 0] };   // [all time up to this month, this month]
+
+    var cur = monthCore(monthKey);
+    var investTotal = 0, pots = { loan: [0, 0], due: [0, 0], save: [0, 0] };   // [all time up to this month, this month]
     list.forEach(function (e) {
-      if (e.kind === 'invest' && e.month <= monthKey) investTotal += e.amount;
-      if (pots[e.kind] && e.month <= monthKey) {
+      if (e.month > monthKey) return;
+      if (e.kind === 'invest') investTotal += e.amount;
+      if (pots[e.kind]) {
         pots[e.kind][0] += e.amount;
         if (e.month === monthKey) pots[e.kind][1] += e.amount;
       }
-      if (e.month !== monthKey) return;
-      if (e.kind === 'budget_set') { budget = e.amount; hasBudget = true; added = 0; }
-      else if (e.kind === 'budget_add') { budget += e.amount; added += e.amount; hasBudget = true; }
-      else if (e.kind === 'expense') spent += e.amount;
-      else if (e.kind === 'invest') investMonth += e.amount;
     });
-    var r2 = function (n) { return Math.round(n * 100) / 100; };
+    var carryIn = null;
+    leftovers.forEach(function (l) {
+      pots.save[0] += l.amount;
+      if (l.to === monthKey) { pots.save[1] += l.amount; carryIn = l; }
+    });
     return {
-      hasBudget: hasBudget, budget: r2(budget), added: r2(added), spent: r2(spent),
-      remaining: r2(budget - spent), investMonth: r2(investMonth), investTotal: r2(investTotal),
+      hasBudget: cur.hasBudget, budget: r2(cur.budget), baseBudget: r2(cur.base), added: r2(cur.added),
+      loanIn: r2(cur.loanIn), dueOut: r2(cur.dueOut), spent: r2(cur.spent), remaining: r2(cur.remaining),
+      investMonth: r2(cur.investMonth), investTotal: r2(investTotal),
       loanTotal: r2(pots.loan[0]), loanMonth: r2(pots.loan[1]),
       dueTotal: r2(pots.due[0]), dueMonth: r2(pots.due[1]),
-      saveTotal: r2(pots.save[0]), saveMonth: r2(pots.save[1])
+      saveTotal: r2(pots.save[0]), saveMonth: r2(pots.save[1]),
+      carryIn: carryIn, leftovers: leftovers
     };
   }
 
@@ -321,7 +359,7 @@
     return n.length ? n[0].v : null;
   }
 
-  var api = { parse: parse, summarize: summarize, normalize: normalize, amount: amount };
+  var api = { parse: parse, summarize: summarize, normalize: normalize, amount: amount, nextMonth: nextMonth };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.TakaParser = api;
 })(this);
