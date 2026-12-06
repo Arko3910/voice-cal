@@ -1,0 +1,1388 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Cal</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0B7A55">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Voice Cal">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+  /* Layout: one phone-width column, the month's balance up top, the ledger below, a thumb-reach input docked at the bottom. */
+  :root {
+    --bg: #F3F5F1; --surface: #FFFFFF; --ink: #18211C; --muted: #5E6B63; --line: #DCE2DC;
+    --accent: #0B7A55; --accent-ink: #FFFFFF; --accent-soft: #E2F1EA;
+    --spend: #B4442B; --invest: #2F5BC2; --warn: #A76A12; --loan: #B0306A; --due: #6B4BB8; --save: #0D7F8C;
+    --font-body: "Hind Siliguri", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-num: "Space Grotesk", "Hind Siliguri", system-ui, sans-serif;
+    --dock-h: 150px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0F1512; --surface: #18201B; --ink: #E7EEE9; --muted: #93A39A; --line: #2A352F;
+      --accent: #3FBF8A; --accent-ink: #06120C; --accent-soft: #173327;
+      --spend: #F08A6E; --invest: #8FAEFF; --warn: #E5B45A; --loan: #F28DB8; --due: #B9A2F5; --save: #5CCBD6; color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0F1512; --surface: #18201B; --ink: #E7EEE9; --muted: #93A39A; --line: #2A352F;
+    --accent: #3FBF8A; --accent-ink: #06120C; --accent-soft: #173327;
+    --spend: #F08A6E; --invest: #8FAEFF; --warn: #E5B45A; --loan: #F28DB8; --due: #B9A2F5; --save: #5CCBD6; color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }   /* flex/grid rules below must not un-hide panels */
+  body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.45; }
+  .wrap {
+    max-width: 560px; margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 14px calc(var(--dock-h) + 24px);
+    display: flex; flex-direction: column; gap: 18px;
+  }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .brand { font-family: var(--font-num); font-weight: 700; font-size: 18px; letter-spacing: -0.01em; }
+  .brand span { font-family: var(--font-body); font-weight: 500; color: var(--muted); font-size: 14px; margin-left: 6px; }
+  .month { display: flex; align-items: center; gap: 4px; }
+  .month span { font-weight: 600; min-width: 116px; text-align: center; font-size: 14px; }
+  .icon-btn {
+    width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface);
+    color: var(--ink); font-size: 18px; line-height: 1; cursor: pointer; display: grid; place-items: center;
+  }
+  .icon-btn:disabled { opacity: .35; cursor: default; }
+
+  .hero { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
+  .eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .big { font-family: var(--font-num); font-weight: 700; font-size: clamp(44px, 13vw, 64px); line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .big.over { color: var(--spend); }
+  .bar { height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .fill { height: 100%; width: 0; background: var(--accent); border-radius: 99px; transition: width .35s ease; }
+  .fill.warn { background: var(--warn); }
+  .fill.over { background: var(--spend); }
+  .sub { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .daily { font-weight: 500; }
+  .daily:empty { display: none; }
+
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .stat { background: var(--surface); padding: 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .stat span { font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+  .stat b { font-family: var(--font-num); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .stat small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .stat.spent b { color: var(--spend); }
+  .stat.inv b { color: var(--invest); }
+  .stat.loan b { color: var(--loan); } .stat.due b { color: var(--due); } .stat.save b { color: var(--save); }
+
+  .notice { border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 12px; font-size: 14px; color: var(--muted); }
+  .notice.err { color: var(--spend); border-color: var(--spend); }
+
+  .log h2 { font-family: var(--font-num); font-size: 15px; font-weight: 600; margin: 0 0 4px; }
+  .day { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; margin: 14px 0 4px; }
+  .rows { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .row { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 8px 10px 12px; border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--spend); }
+  .row.budget_set .dot, .row.budget_add .dot { background: var(--accent); }
+  .row.invest .dot { background: var(--invest); }
+  .row.loan .dot { background: var(--loan); } .row.due .dot { background: var(--due); } .row.save .dot { background: var(--save); }
+  .what { min-width: 0; }
+  .what b { display: block; font-weight: 500; overflow-wrap: anywhere; }
+  .what small { color: var(--muted); font-size: 12px; }
+  .amt { font-family: var(--font-num); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .row.expense .amt { color: var(--spend); }
+  .row.budget_set .amt, .row.budget_add .amt { color: var(--accent); }
+  .row.invest .amt { color: var(--invest); }
+  .row.loan .amt { color: var(--loan); } .row.due .amt { color: var(--due); } .row.save .amt { color: var(--save); }
+  .del { border: 0; background: none; color: var(--muted); font-size: 18px; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; font-family: var(--font-body); }
+  .del.confirm { width: auto; padding: 0 10px; font-size: 13px; font-weight: 600; color: var(--accent-ink); background: var(--spend); }
+  .empty { color: var(--muted); padding: 18px 14px; border: 1px dashed var(--line); border-radius: 14px; }
+  .empty b { color: var(--ink); font-weight: 600; }
+
+  .dock {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+    background: var(--surface); border-top: 1px solid var(--line);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 10px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .dock-in { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 99px; padding: 5px 11px; font: 500 13px var(--font-body); cursor: pointer; }
+  .preview { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; min-height: 0; }
+  .preview:empty { display: none; }
+  .pv { border-radius: 8px; padding: 3px 8px; background: var(--accent-soft); color: var(--ink); }
+  .pv.expense { background: color-mix(in srgb, var(--spend) 14%, var(--surface)); }
+  .pv.invest { background: color-mix(in srgb, var(--invest) 14%, var(--surface)); }
+  .pv.loan { background: color-mix(in srgb, var(--loan) 14%, var(--surface)); }
+  .pv.due { background: color-mix(in srgb, var(--due) 14%, var(--surface)); }
+  .pv.save { background: color-mix(in srgb, var(--save) 14%, var(--surface)); }
+  .pv.err { background: none; color: var(--spend); padding-left: 0; }
+  .pv.live { background: none; color: var(--muted); font-style: italic; padding-left: 0; }
+  .entry { display: flex; gap: 8px; }
+  .entry input {
+    flex: 1; min-width: 0; height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg);
+    color: var(--ink); padding: 0 14px; font: 16px var(--font-body);
+  }
+  .entry input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .mic { width: 48px; height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; display: grid; place-items: center; }
+  .mic.on { background: var(--spend); border-color: var(--spend); color: var(--accent-ink); }
+  .add { height: 48px; padding: 0 18px; border-radius: 12px; border: 0; background: var(--accent); color: var(--accent-ink); font: 600 16px var(--font-body); cursor: pointer; }
+  .add:disabled { opacity: .5; cursor: default; }
+  .voice { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .vtop { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .vtop b { font-family: var(--font-num); font-weight: 600; font-size: 15px; margin-right: auto; }
+  .pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--spend); flex: none; }
+  .voice.listening .pulse { animation: pulse 1.2s ease-in-out infinite; }
+  .voice.paused .pulse { background: var(--muted); }
+  @keyframes pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.5); opacity: .45; } }
+  .lang { display: flex; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; background: var(--surface); }
+  .lang button { border: 0; background: none; color: var(--ink); font: 500 13px var(--font-body); padding: 4px 10px; cursor: pointer; }
+  .lang button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  .vbtn { border: 0; border-radius: 99px; padding: 5px 12px; font: 600 13px var(--font-body); cursor: pointer; background: var(--ink); color: var(--bg); }
+  .vhint { font-size: 13px; color: var(--muted); }
+  .vlive { font-size: 15px; min-height: 1.4em; overflow-wrap: anywhere; }
+  .vlive:empty::before { content: "…"; color: var(--muted); }
+  .voice.kbd .vlive:empty { display: none; }
+  .vdiag { font-size: 12px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 6px; font-variant-numeric: tabular-nums; }
+  .voice.kbd { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, var(--surface)); }
+  .voice.kbd .pulse { display: none; }
+  .voice.kbd .vhint { color: var(--ink); font-size: 14px; }
+  .vopen { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+  .vopen code { font-size: 13px; overflow-wrap: anywhere; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; }
+  .vopen .row2 { display: flex; gap: 8px; flex-wrap: wrap; }
+  .vopen a, .vopen button { min-height: 36px; border-radius: 99px; padding: 6px 14px; font: 600 13px var(--font-body); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+  .vopen a { background: var(--accent); color: var(--accent-ink); }
+  .vopen button { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+  .fld textarea { border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 10px 12px; font: 14px var(--font-body); width: 100%; resize: vertical; }
+  .fld textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .installbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 14px; padding: 10px 12px; }
+  .installbar span { flex: 1; min-width: 12em; font-size: 14px; }
+  .installbar button { min-height: 40px; border: 0; border-radius: 10px; padding: 0 16px; background: var(--accent); color: var(--accent-ink); font: 600 15px var(--font-body); cursor: pointer; }
+  .installbar .x { background: none; color: var(--muted); padding: 0 8px; font-size: 18px; }
+  .people { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .people div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 14px; }
+  .people div:first-child { border-top: 0; }
+  .people b { font-family: var(--font-num); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .toast { display: flex; align-items: center; gap: 10px; border-radius: 12px; padding: 8px 8px 8px 12px; background: var(--ink); color: var(--bg); font-size: 14px; }
+  .toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .toast button { border: 1px solid color-mix(in srgb, var(--bg) 40%, transparent); background: none; color: var(--bg); border-radius: 8px; padding: 4px 10px; font: 600 13px var(--font-body); cursor: pointer; flex: none; }
+  button.stat { border: 0; text-align: left; color: var(--ink); font: inherit; cursor: pointer; }
+  button.stat:active { background: var(--accent-soft); }
+  .loghead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .linkbtn { border: 1px solid var(--line); background: var(--surface); color: var(--spend); border-radius: 99px; padding: 3px 12px; font: 600 13px var(--font-body); cursor: pointer; }
+  .tip { font-size: 13px; color: var(--muted); }
+  .open { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; min-width: 0;
+          background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .sheet { border: 0; padding: 0; margin: auto auto 0; width: 100%; max-width: min(560px, 100%); max-height: 92vh;
+           border-radius: 18px 18px 0 0; background: var(--surface); color: var(--ink); }
+  .sheet::backdrop { background: rgba(8, 12, 10, .5); }
+  .sheet form { display: flex; flex-direction: column; gap: 12px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 18px calc(18px + env(safe-area-inset-bottom, 0px)); }
+  .sheet h3 { margin: 0; font-family: var(--font-num); font-size: 18px; font-weight: 600; }
+  .hint { margin: 0; color: var(--muted); font-size: 14px; }
+  .sheet-err { margin: 0; color: var(--spend); font-size: 14px; }
+  .fld { display: flex; flex-direction: column; gap: 4px; }
+  .fld > span { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .fld input, .fld select { height: 46px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 0 12px; font: 16px var(--font-body); width: 100%; }
+  .fld input:focus, .fld select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .sheet-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .grow { flex: 1; }
+  .btn { min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: 600 15px var(--font-body); cursor: pointer; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .btn.danger { background: var(--spend); border-color: var(--spend); color: var(--accent-ink); }
+  .btn.danger-outline { background: none; border-color: var(--spend); color: var(--spend); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .choice { display: flex; flex-direction: column; gap: 8px; }
+  .choice .btn { width: 100%; text-align: left; padding: 10px 16px; }
+  button:focus-visible, .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .fill { transition: none; } .voice.listening .pulse { animation: none; } }
+</style>
+
+<main class="wrap">
+  <header class="top">
+    <div class="brand">Voice Cal<span>টাকার হিসাব</span></div>
+    <div class="month">
+      <button class="icon-btn" id="prevMonth" type="button" aria-label="Previous month">‹</button>
+      <span id="monthLabel">This month</span>
+      <button class="icon-btn" id="nextMonth" type="button" aria-label="Next month">›</button>
+    </div>
+  </header>
+
+  <div class="installbar" id="installBar" hidden>
+    <span id="installText">Install Voice Cal on this phone: one tap to open, no browser.</span>
+    <button type="button" id="installBtn">Install</button>
+    <button type="button" class="x" id="installClose" aria-label="Hide">×</button>
+  </div>
+
+  <section class="hero" aria-live="polite">
+    <div class="eyebrow" id="heroLabel">Left this month</div>
+    <div class="big" id="remaining">৳0</div>
+    <div class="bar" role="presentation"><div class="fill" id="barFill"></div></div>
+    <div class="sub" id="subLine">No budget set yet</div>
+    <div class="daily" id="daily"></div>
+  </section>
+
+  <section class="stats">
+    <button type="button" class="stat" data-total="budget" aria-label="Change budget"><span>Budget ✎</span><b id="sBudget">৳0</b><small id="sBudgetNote"></small></button>
+    <button type="button" class="stat spent" data-total="spent" aria-label="Change amount spent"><span>Spent ✎</span><b id="sSpent">৳0</b><small id="sSpentNote"></small></button>
+    <button type="button" class="stat inv" data-total="invest" aria-label="Change amount invested"><span>Invested ✎</span><b id="sInvest">৳0</b><small id="sInvestNote"></small></button>
+    <button type="button" class="stat loan" data-total="loan" aria-label="Loans: who you owe"><span>Loan ✎</span><b id="sLoan">৳0</b><small id="sLoanNote"></small></button>
+    <button type="button" class="stat due" data-total="due" aria-label="Dues: who owes you"><span>Dues ✎</span><b id="sDue">৳0</b><small id="sDueNote"></small></button>
+    <button type="button" class="stat save" data-total="save" aria-label="Change savings"><span>Savings ✎</span><b id="sSave">৳0</b><small id="sSaveNote"></small></button>
+  </section>
+
+  <div class="notice" id="notice" hidden></div>
+
+  <section class="log">
+    <div class="loghead">
+      <h2 id="logTitle">This month</h2>
+      <span><button type="button" class="linkbtn" id="backupBtn" style="color: var(--ink)">Backup</button>
+      <button type="button" class="linkbtn" id="resetBtn">Reset</button></span>
+    </div>
+    <div class="tip">Tap any entry to change it.</div>
+    <div id="list"></div>
+    <div class="empty" id="empty">
+      Nothing here yet. Start with your budget: type <b>budget 8000</b>, then add spending as it happens, like <b>cha 20</b>, or several at once: <b>invest 1000 bhara 30</b>. Loans, dues and savings work the same way: <b>Rahim theke 5000 loan nilam</b>, <b>Karim 500 pabo</b>, <b>save 2000</b>.
+    </div>
+  </section>
+</main>
+
+<form class="dock" id="form" autocomplete="off">
+  <div class="dock-in">
+    <div class="toast" id="toast" role="status" hidden><span id="toastText"></span><button type="button" id="toastUndo">Undo</button></div>
+    <div class="voice" id="voicePanel" hidden>
+      <div class="vtop">
+        <span class="pulse" aria-hidden="true"></span>
+        <b id="voiceTitle">Listening</b>
+        <div class="lang" id="langSwitch" role="group" aria-label="Speaking language">
+          <button type="button" data-lang="" aria-pressed="true">English</button>
+          <button type="button" data-lang="bn" aria-pressed="false">বাংলা</button>
+        </div>
+        <button type="button" class="vbtn" id="voiceStop">Stop</button>
+      </div>
+      <div class="vlive" id="voiceLive" aria-live="polite"></div>
+      <div class="vhint" id="voiceHint">Say “cha 20 taka”, or several at once like “invest 1000 bhara 30”. It is added when you pause.</div>
+      <div class="vopen" id="voiceOpen" hidden>
+        <span>To let Voice Cal listen by itself, open this page in <b>Chrome</b> (it can’t listen inside the Claude app or Safari):</span>
+        <code id="voiceUrl"></code>
+        <div class="row2"><a id="voiceUrlLink" href="#" target="_blank" rel="noopener">Open in browser</a><button type="button" id="voiceCopy">Copy link</button></div>
+      </div>
+      <div class="vdiag" id="voiceDiag"></div>
+    </div>
+    <div class="preview" id="preview" aria-live="polite"></div>
+    <div class="chips" id="chips">
+      <button type="button" class="chip" data-fill="budget 8000">budget 8000</button>
+      <button type="button" class="chip" data-fill="cha 20">cha 20</button>
+      <button type="button" class="chip" data-fill="bhaara 50">bhaara 50</button>
+      <button type="button" class="chip" data-fill="invest 1000 bhara 30">invest 1000 bhara 30</button>
+      <button type="button" class="chip" data-fill="15000 investment">15000 investment</button>
+      <button type="button" class="chip" data-fill="budget extends from 8000 to 10000">budget 8000 → 10000</button>
+      <button type="button" class="chip" data-fill="salary 30000 pelam">salary 30000 pelam</button>
+      <button type="button" class="chip" data-fill="Rahim theke 5000 loan nilam">Rahim theke 5000 loan nilam</button>
+      <button type="button" class="chip" data-fill="kisti 2000 dilam">kisti 2000 dilam</button>
+      <button type="button" class="chip" data-fill="Karim 500 pabo">Karim 500 pabo</button>
+      <button type="button" class="chip" data-fill="save 2000">save 2000</button>
+      <button type="button" class="chip" data-fill="undo">undo</button>
+    </div>
+    <div class="entry">
+      <input id="entry" type="text" enterkeyhint="send" placeholder="cha 20, bhaara 50 …" aria-label="What did you spend, add, invest, borrow, lend or save?">
+      <button type="button" class="mic" id="mic" aria-label="Start voice mode" aria-pressed="false">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none"/><path d="M5 11a7 7 0 0 0 14 0" fill="none"/><path d="M12 18v3" fill="none"/></svg>
+      </button>
+      <button type="submit" class="add" id="addBtn">Add</button>
+    </div>
+  </div>
+</form>
+
+<dialog class="sheet" id="editDlg" aria-labelledby="editTitle">
+  <form id="editForm" autocomplete="off">
+    <h3 id="editTitle">Change entry</h3>
+    <p class="hint" id="editHint"></p>
+    <label class="fld"><span>Type</span>
+      <select id="editKind">
+        <option value="expense">Spending</option>
+        <option value="budget_set">Monthly budget (set)</option>
+        <option value="budget_add">Budget change</option>
+        <option value="invest">Investment</option>
+        <option value="loan">Loan (you owe)</option>
+        <option value="due">Due (owed to you)</option>
+        <option value="save">Savings</option>
+      </select>
+    </label>
+    <label class="fld" id="editDirWrap"><span>Direction</span>
+      <select id="editDir"><option value="1">Spent</option><option value="-1">Refund</option></select>
+    </label>
+    <label class="fld"><span id="editLabelName">Name</span><input id="editLabel" type="text" maxlength="80"></label>
+    <label class="fld"><span>Amount (৳)</span><input id="editAmount" type="text" inputmode="decimal"></label>
+    <p class="sheet-err" id="editErr" hidden></p>
+    <div class="sheet-actions">
+      <button type="button" class="btn danger-outline" id="editDelete">Delete</button>
+      <span class="grow"></span>
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="sheet" id="totalDlg" aria-labelledby="totalTitle">
+  <form id="totalForm" autocomplete="off">
+    <h3 id="totalTitle">Change budget</h3>
+    <p class="hint" id="totalHint"></p>
+    <div class="people" id="totalPeople" hidden></div>
+    <label class="fld"><span id="totalLabel">New total (৳)</span><input id="totalAmount" type="text" inputmode="decimal"></label>
+    <p class="sheet-err" id="totalErr" hidden></p>
+    <div class="sheet-actions">
+      <span class="grow"></span>
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="sheet" id="backupDlg" aria-labelledby="backupTitle">
+  <form id="backupForm" autocomplete="off">
+    <h3 id="backupTitle">Backup and move</h3>
+    <p class="hint">Copy all your entries as text and keep it somewhere safe (WhatsApp to yourself, notes, email). To move entries here from another copy of Voice Cal, paste that text below. Entries already here are skipped.</p>
+    <button type="button" class="btn primary" id="backupCopy">Copy all entries</button>
+    <label class="fld"><span>Paste a backup</span><textarea id="backupText" rows="4" placeholder="VOICECAL1:[…]"></textarea></label>
+    <p class="hint" id="backupMsg" hidden></p>
+    <p class="sheet-err" id="backupErr" hidden></p>
+    <div class="sheet-actions">
+      <span class="grow"></span>
+      <button type="button" class="btn" data-close>Close</button>
+      <button type="submit" class="btn primary" id="backupIn">Bring in entries</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="sheet" id="resetDlg" aria-labelledby="resetTitle">
+  <form id="resetForm">
+    <h3 id="resetTitle">Reset</h3>
+    <p class="hint">Deleted entries can’t be brought back.</p>
+    <div class="choice">
+      <button type="button" class="btn danger-outline" id="resetMonth">Clear this month</button>
+      <button type="button" class="btn danger" id="resetAll">Clear everything (all months)</button>
+    </div>
+    <p class="hint" id="resetProgress" hidden></p>
+    <p class="sheet-err" id="resetErr" hidden></p>
+    <div class="sheet-actions">
+      <span class="grow"></span>
+      <button type="button" class="btn" data-close>Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="parser.js?v=7dcb3d0580"></script>
+<script>
+(function () {
+  'use strict';
+  var P = window.TakaParser;
+  var $ = function (id) { return document.getElementById(id); };
+  // App mode: the installed phone app (no Claude around it). Entries live on the phone; the mic is Chrome's own.
+  var IS_APP = !(window.claude && typeof window.claude.use === 'function');
+  var useCap = function (n) {
+    return (window.claude && typeof window.claude.use === 'function') ? window.claude.use(n).catch(function () { return null; }) : Promise.resolve(null);
+  };
+
+  var nf = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
+  var money = function (n) { return (n < 0 ? '−' : '') + '৳' + nf.format(Math.abs(n)); };
+  var pad = function (n) { return String(n).padStart(2, '0'); };
+  var monthKey = function (d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1); };
+  var dayKey = function (d) { return monthKey(d) + '-' + pad(d.getDate()); };
+  var monthName = function (key) {
+    var p = key.split('-');
+    return new Date(+p[0], +p[1] - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+  };
+  var shiftMonth = function (key, by) {
+    var p = key.split('-');
+    return monthKey(new Date(+p[0], +p[1] - 1 + by, 1));
+  };
+
+  var state = {
+    month: monthKey(new Date()),
+    mode: 'loading',          // loading | cloud | local
+    buckets: { month: new Map(), sets: new Map(), invest: new Map(), loan: new Map(), due: new Map(), save: new Map(), local: new Map() },
+    pendingDelete: null,
+    busy: false
+  };
+
+  // ---------- storage ----------
+  var store = null;           // { add(data), remove(id) }
+  var coll = null;
+  var unsubMonth = null;
+  var LS_KEY = 'taka-khata-entries';
+
+  function allEntries() {
+    var map = new Map();
+    Object.keys(state.buckets).forEach(function (k) {
+      state.buckets[k].forEach(function (v, id) { map.set(id, v); });
+    });
+    return Array.from(map.values());
+  }
+
+  function snapToMap(snap) {
+    var m = new Map();
+    snap.docs.forEach(function (d) { var v = d.data(); if (v) m.set(d.id, Object.assign({ id: d.id }, v)); });
+    return m;
+  }
+
+  function showNotice(text, isErr) {
+    var n = $('notice');
+    if (!text) { n.hidden = true; return; }
+    n.textContent = text;
+    n.className = 'notice' + (isErr ? ' err' : '');
+    n.hidden = false;
+  }
+
+  function startLocal(reason) {
+    state.mode = 'local';
+    try {
+      var raw = localStorage.getItem(LS_KEY);
+      (raw ? JSON.parse(raw) : []).forEach(function (e) { state.buckets.local.set(e.id, e); });
+    } catch (e) { /* storage blocked: keep in memory */ }
+    var save = function () {
+      try { localStorage.setItem(LS_KEY, JSON.stringify(Array.from(state.buckets.local.values()))); } catch (e) {}
+    };
+    store = {
+      add: function (data) {
+        var id = 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+        state.buckets.local.set(id, Object.assign({ id: id }, data)); save(); render(); return Promise.resolve(id);
+      },
+      remove: function (id) { state.buckets.local.delete(id); save(); render(); return Promise.resolve(); },
+      update: function (id, data) {
+        var cur = state.buckets.local.get(id);
+        if (cur) { state.buckets.local.set(id, Object.assign({}, cur, data)); save(); render(); }
+        return Promise.resolve();
+      }
+    };
+    showNotice(reason);
+    render();
+  }
+
+  function watchMonth() {
+    if (!coll) return;
+    if (unsubMonth) unsubMonth();
+    state.buckets.month = new Map();
+    unsubMonth = coll.where('month', '==', state.month).onSnapshot(function (snap) {
+      state.buckets.month = snapToMap(snap); render();
+    }, onDbError);
+  }
+
+  function onDbError(e) {
+    showNotice('Your saved entries could not be loaded (' + (e && e.code || 'error') + '). Reload the page to try again.', true);
+  }
+
+  async function startCloud() {
+    if (IS_APP) {
+      try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+      startLocal('');
+      return;
+    }
+    var db = await useCap('db');
+    var user = db ? await useCap('user') : null;
+    var uid = user ? await user.id().catch(function () { return null; }) : null;
+    if (!db || !uid) {
+      startLocal('Saving on this device only. Open this page signed in to claude.ai to keep your entries synced across devices.');
+      return;
+    }
+    state.mode = 'cloud';
+    coll = db.doc('data/users/' + uid + '/khata').collection('entries');
+    var waiting = setTimeout(function () {
+      showNotice('Still reaching your saved entries… check your connection.', false);
+    }, 10000);
+    var cleared = function () { clearTimeout(waiting); if ($('notice').textContent.indexOf('Still reaching') === 0) showNotice(''); };
+    coll.where('kind', '==', 'budget_set').onSnapshot(function (snap) {
+      state.buckets.sets = snapToMap(snap); if (!snap.metadata.fromCache) cleared(); render();
+    }, function (e) { clearTimeout(waiting); onDbError(e); });
+    // Running balances need every month's entries, not just this month's.
+    ['invest', 'loan', 'due', 'save'].forEach(function (k) {
+      coll.where('kind', '==', k).onSnapshot(function (snap) {
+        state.buckets[k] = snapToMap(snap); render();
+      }, onDbError);
+    });
+    watchMonth();
+    store = {
+      add: function (data) { return coll.add(data).then(function (ref) { return ref.id; }); },
+      remove: function (id) { return coll.doc(id).delete(); },
+      update: function (id, data) { return coll.doc(id).update(data); }
+    };
+    render();
+  }
+
+  // ---------- rendering ----------
+  // Loan, dues and savings keep the person (or purpose) as the label; the wording comes from the sign.
+  var POT = {
+    loan: { def: 'Loan', plus: function (n) { return n ? 'Loan from ' + n : 'Loan taken'; }, minus: function (n) { return n ? 'Paid back ' + n : 'Loan paid back'; } },
+    due: { def: 'Due', plus: function (n) { return n ? n + ' owes you' : 'Owed to you'; }, minus: function (n) { return n ? n + ' paid you back' : 'Due paid back'; } },
+    save: { def: 'Savings', plus: function (n) { return n ? 'Saved · ' + n : 'Saved'; }, minus: function (n) { return n ? 'Took out of savings · ' + n : 'Took out of savings'; } }
+  };
+  function potName(e) {
+    var l = (e.label || '').trim();
+    return (!l || l === POT[e.kind].def || l === 'Adjusted by hand') ? '' : l;
+  }
+  function potLabel(e) {
+    if (e.label === 'Adjusted by hand') return 'Adjusted by hand';
+    var n = potName(e), p = POT[e.kind];
+    return e.amount < 0 ? p.minus(n) : p.plus(n);
+  }
+  function describe(e) {
+    if (POT[e.kind]) return { label: potLabel(e), amt: (e.amount < 0 ? '−' : '+') + money(Math.abs(e.amount)) };
+    if (e.kind === 'budget_set') return { label: e.label || 'Monthly budget', amt: 'Set ' + money(e.amount) };
+    if (e.kind === 'budget_add') return { label: e.label || 'Budget changed', amt: (e.amount >= 0 ? '+' : '') + money(e.amount) };
+    if (e.kind === 'invest') return { label: e.label || 'Investment', amt: (e.amount >= 0 ? '→ ' : '← ') + money(Math.abs(e.amount)) };
+    return { label: e.label || 'Expense', amt: (e.amount < 0 ? '+' : '−') + money(Math.abs(e.amount)) };
+  }
+
+  function dayTitle(key) {
+    var today = new Date();
+    var y = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    if (key === dayKey(today)) return 'Today';
+    if (key === dayKey(y)) return 'Yesterday';
+    var p = key.split('-');
+    return new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  }
+
+  function render() {
+    var nowMonth = monthKey(new Date());
+    var isNow = state.month === nowMonth;
+    var entries = allEntries();
+    var s = P.summarize(entries, state.month);
+
+    $('monthLabel').textContent = monthName(state.month);
+    $('nextMonth').disabled = isNow;
+    $('heroLabel').textContent = isNow ? 'Left this month' : 'Left in ' + monthName(state.month);
+    $('logTitle').textContent = isNow ? 'This month' : monthName(state.month);
+
+    var big = $('remaining');
+    big.textContent = state.mode === 'loading' ? '…' : money(s.remaining);
+    big.classList.toggle('over', s.remaining < 0);
+
+    var pct = s.budget > 0 ? Math.min(100, (s.spent / s.budget) * 100) : (s.spent > 0 ? 100 : 0);
+    var fill = $('barFill');
+    fill.style.width = pct + '%';
+    fill.classList.toggle('warn', pct >= 85 && s.remaining >= 0);
+    fill.classList.toggle('over', s.remaining < 0);
+
+    $('subLine').textContent = s.hasBudget
+      ? (s.remaining < 0 ? money(-s.remaining) + ' over a ' : 'of a ') + money(s.budget) + ' budget · ' + money(s.spent) + ' spent'
+      : (s.spent > 0 ? money(s.spent) + ' spent · no budget set yet' : 'No budget set yet');
+
+    var daily = '';
+    if (isNow && s.hasBudget && s.remaining > 0) {
+      var d = new Date();
+      var left = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() - d.getDate() + 1;
+      daily = 'About ' + money(Math.floor(s.remaining / left)) + ' a day for the ' + left + (left === 1 ? ' day' : ' days') + ' left';
+    }
+    $('daily').textContent = daily;
+
+    $('sBudget').textContent = money(s.budget);
+    $('sBudgetNote').textContent = s.added ? (s.added > 0 ? '+' : '') + money(s.added) + ' changed' : '';
+    $('sSpent').textContent = money(s.spent);
+    $('sSpentNote').textContent = s.budget > 0 ? Math.round((s.spent / s.budget) * 100) + '% of budget' : '';
+    $('sInvest').textContent = money(s.investTotal);
+    $('sInvestNote').textContent = s.investMonth ? (s.investMonth > 0 ? '+' : '') + money(s.investMonth) + ' this month' : 'all time';
+    var potNote = function (m, what) { return m ? (m > 0 ? '+' : '') + money(m) + ' this month' : what; };
+    $('sLoan').textContent = money(s.loanTotal);
+    $('sLoanNote').textContent = potNote(s.loanMonth, 'you owe');
+    $('sDue').textContent = money(s.dueTotal);
+    $('sDueNote').textContent = potNote(s.dueMonth, 'owed to you');
+    $('sSave').textContent = money(s.saveTotal);
+    $('sSaveNote').textContent = potNote(s.saveMonth, 'all time');
+
+    var monthEntries = entries.filter(function (e) { return e.month === state.month; })
+      .sort(function (a, b) { return b.ts - a.ts; });
+    var list = $('list');
+    list.textContent = '';
+    $('empty').hidden = monthEntries.length > 0 || state.mode === 'loading';
+    var currentDay = null, rows = null;
+    monthEntries.forEach(function (e) {
+      if (e.day !== currentDay) {
+        currentDay = e.day;
+        var h = document.createElement('div'); h.className = 'day'; h.textContent = dayTitle(e.day);
+        rows = document.createElement('div'); rows.className = 'rows';
+        list.appendChild(h); list.appendChild(rows);
+      }
+      var info = describe(e);
+      var row = document.createElement('div'); row.className = 'row ' + e.kind;
+      var dot = document.createElement('span'); dot.className = 'dot';
+      var open = document.createElement('button'); open.type = 'button'; open.className = 'open';
+      open.setAttribute('aria-label', 'Change ' + info.label + ', ' + info.amt);
+      open.addEventListener('click', function () { openEdit(e); });
+      var what = document.createElement('div'); what.className = 'what';
+      var b = document.createElement('b'); b.textContent = info.label;
+      var sm = document.createElement('small');
+      sm.textContent = new Date(e.ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + (e.text ? ' · “' + e.text + '”' : '');
+      what.appendChild(b); what.appendChild(sm);
+      var amt = document.createElement('span'); amt.className = 'amt'; amt.textContent = info.amt;
+      var del = document.createElement('button'); del.type = 'button';
+      var confirming = state.pendingDelete === e.id;
+      del.className = 'del' + (confirming ? ' confirm' : '');
+      del.textContent = confirming ? 'Delete' : '×';
+      del.setAttribute('aria-label', confirming ? 'Confirm delete ' + info.label : 'Delete ' + info.label);
+      del.addEventListener('click', function () { onDelete(e.id); });
+      open.appendChild(what); open.appendChild(amt);
+      row.appendChild(dot); row.appendChild(open); row.appendChild(del);
+      rows.appendChild(row);
+    });
+  }
+
+  var deleteTimer = null;
+  function onDelete(id) {
+    if (state.pendingDelete !== id) {
+      state.pendingDelete = id; render();
+      clearTimeout(deleteTimer);
+      deleteTimer = setTimeout(function () { state.pendingDelete = null; render(); }, 3500);
+      return;
+    }
+    state.pendingDelete = null; clearTimeout(deleteTimer);
+    store.remove(id).catch(function (e) { showNotice('Could not delete that entry (' + (e && e.code || 'error') + ').', true); });
+  }
+
+  // ---------- input ----------
+  var input = $('entry');
+  var partial = '';
+  var voice = { on: false, live: false, lang: '', timer: null, restarting: false, userStop: false, restarts: 0, stale: null, adopted: '' };
+  var PAGE_URL = 'https://claude.ai/artifact/FEGk6HQ8TAPFCuAbMUz6GK';
+  try { voice.lang = localStorage.getItem('voice-cal-lang') || ''; } catch (e) {}
+
+  function itemText(it) {
+    if (it.kind === 'undo') return 'Remove the last entry';
+    if (POT[it.kind]) return potLabel(it) + ' ' + money(Math.abs(it.amount));
+    var kindName = {
+      expense: it.amount < 0 ? 'Refund' : 'Spend', budget_set: 'Set budget',
+      budget_add: it.amount < 0 ? 'Lower budget' : 'Add to budget',
+      invest: it.amount < 0 ? 'Take out of investment' : 'Invest'
+    }[it.kind];
+    return kindName + ' · ' + (it.kind === 'budget_set' ? money(it.amount) : it.label + ' ' + money(Math.abs(it.amount)));
+  }
+
+  function renderPreview() {
+    var box = $('preview');
+    box.textContent = '';
+    P.parse(input.value).forEach(function (it) {
+      var el = document.createElement('span');
+      if (it.error) { el.className = 'pv err'; el.textContent = voice.on ? 'Waiting for an amount…' : it.error; }
+      else { el.className = 'pv ' + (it.kind || ''); el.textContent = itemText(it); }
+      box.appendChild(el);
+    });
+    if (partial && !voice.on) {
+      var live = document.createElement('span'); live.className = 'pv live'; live.textContent = partial + '…';
+      box.appendChild(live);
+    }
+    $('voiceLive').textContent = voice.on ? (input.value + (partial ? ' ' + partial : '')).trim() : '';
+    $('chips').hidden = voice.on || input.value.trim().length > 0 || !!partial;
+  }
+
+  input.addEventListener('input', function () {
+    renderPreview();
+    if (voice.on && !voice.live) scheduleVoiceCommit(2000);   // keyboard-mic voice mode
+  });
+
+  $('chips').addEventListener('click', function (ev) {
+    var t = ev.target.closest('[data-fill]');
+    if (!t) return;
+    input.value = t.getAttribute('data-fill');
+    renderPreview();
+    input.focus();
+  });
+
+  // Saves parsed items. Returns the saved ids so they can be undone.
+  async function addItems(items) {
+    var nowMonth = monthKey(new Date());
+    if (state.month !== nowMonth) { state.month = nowMonth; if (state.mode === 'cloud') watchMonth(); }
+    var added = [], removed = 0;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (it.kind === 'undo') {
+        var latest = allEntries().sort(function (a, b) { return b.ts - a.ts; })[0];
+        if (latest) { await store.remove(latest.id); removed++; }
+        continue;
+      }
+      var now = new Date();
+      var id = await store.add({
+        kind: it.kind, amount: it.amount, label: it.label, text: it.text,
+        month: monthKey(now), day: dayKey(now), ts: now.getTime() + i
+      });
+      added.push({ id: id, it: it });
+    }
+    return { added: added, removed: removed };
+  }
+
+  // Parse and save one line. Returns true when saved, 'busy' when a save is already running.
+  async function commit(text) {
+    if (!store) return false;
+    if (state.busy) return 'busy';
+    var items = P.parse(text);
+    if (!items.length) return false;
+    if (items.some(function (i) { return i.error; })) { renderPreview(); return false; }
+    state.busy = true; $('addBtn').disabled = true;
+    input.value = '';
+    renderPreview();
+    try {
+      var r = await addItems(items);
+      showToast(r);
+      if ($('notice').classList.contains('err')) showNotice('');
+      return true;
+    } catch (e) {
+      input.value = (text + ' ' + input.value).trim();
+      var code = e && e.code;
+      say(code === 'quota_exceeded'
+        ? 'Voice Cal is full. Delete some old entries to add new ones.'
+        : 'Could not save that (' + (code || 'error') + '). Check your connection and try again.');
+      return false;
+    } finally {
+      state.busy = false; $('addBtn').disabled = false; renderPreview(); render();
+    }
+  }
+
+  $('form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    clearTimeout(voice.timer);
+    commit(input.value);
+  });
+
+  // ---------- toast with undo ----------
+  var toastTimer = null, toastIds = [];
+  function hideToast() { $('toast').hidden = true; toastIds = []; }
+  function say(msg, ms) {
+    $('toastText').textContent = msg;
+    $('toastUndo').hidden = true;
+    toastIds = [];
+    $('toast').hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, ms || 5000);
+  }
+  function showToast(r) {
+    var parts = r.added.map(function (a) { return itemText(a.it); });
+    if (r.removed) parts.push('Removed the last entry');
+    if (!parts.length) return;
+    $('toastText').textContent = (r.added.length ? 'Added: ' : '') + parts.join(' · ');
+    toastIds = r.added.map(function (a) { return a.id; }).filter(Boolean);
+    $('toastUndo').hidden = !toastIds.length;
+    $('toast').hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 7000);
+  }
+  $('toastUndo').addEventListener('click', async function () {
+    var ids = toastIds.slice();
+    hideToast();
+    try {
+      for (var i = 0; i < ids.length; i++) await store.remove(ids[i]);
+      say('Undone', 2000);
+    } catch (e) { say('Could not undo that (' + (e && e.code || 'error') + ').'); }
+  });
+
+  $('prevMonth').addEventListener('click', function () { state.month = shiftMonth(state.month, -1); if (state.mode === 'cloud') watchMonth(); render(); });
+  $('nextMonth').addEventListener('click', function () {
+    var next = shiftMonth(state.month, 1);
+    if (next > monthKey(new Date())) return;
+    state.month = next; if (state.mode === 'cloud') watchMonth(); render();
+  });
+
+  // ---------- voice mode ----------
+  // Live: the page listens (Chrome). Each phrase is saved about a second after you pause.
+  // Keyboard: where live listening isn't offered, the keyboard's own mic fills the box
+  // and the line is saved 2 seconds after it stops changing.
+  var dict = null;
+  var mic = $('mic');
+  var langBtns = Array.prototype.slice.call($('langSwitch').querySelectorAll('button'));
+  function saveLang() { try { localStorage.setItem('voice-cal-lang', voice.lang); } catch (e) {} }
+  function paintLang() { langBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-lang') === voice.lang)); }); }
+  paintLang();
+
+  function setVoiceUI(listening) {
+    var panel = $('voicePanel');
+    panel.hidden = !voice.on;
+    panel.classList.toggle('listening', voice.on && listening);
+    panel.classList.toggle('paused', voice.on && !listening);
+    mic.classList.toggle('on', voice.on);
+    mic.setAttribute('aria-pressed', String(voice.on));
+    mic.setAttribute('aria-label', voice.on ? 'Stop voice mode' : 'Start voice mode');
+    $('langSwitch').hidden = !voice.live;
+    renderPreview();
+  }
+
+  function scheduleVoiceCommit(ms) { clearTimeout(voice.timer); voice.timer = setTimeout(voiceCommit, ms); }
+  async function voiceCommit() {
+    if (partial) { scheduleVoiceCommit(700); return; }
+    var text = input.value.trim();
+    if (!text) return;
+    var r = await commit(text);
+    if (r === 'busy') scheduleVoiceCommit(500);
+    if (r === true) { diag.saved++; paintDiag(); }
+  }
+  function flushVoice() { clearTimeout(voice.timer); if (input.value.trim()) voiceCommit(); }
+
+  // What the mic is actually doing, shown at the bottom of the voice panel.
+  var diag = { cap: 'checking', state: 'idle', reason: '', heard: 0, saved: 0, why: '' };
+  function paintDiag() {
+    var t;
+    if (diag.cap === 'checking') t = 'Mic: still checking this browser…';
+    else if (diag.cap === 'no') t = 'Mic: this screen can’t listen directly' + (diag.why ? ' (' + diag.why + ')' : '') + '. Keyboard mic only.';
+    else t = 'Mic: live · ' + diag.state + (diag.reason ? ' (' + diag.reason + ')' : '') + ' · heard ' + diag.heard + ' · saved ' + diag.saved;
+    $('voiceDiag').textContent = t;
+  }
+  var hearWatch = null;
+  function watchHearing() {
+    clearTimeout(hearWatch);
+    var heardAtStart = diag.heard;
+    hearWatch = setTimeout(function () {
+      if (voice.live && diag.state === 'listening' && diag.heard === heardAtStart && !partial) {
+        $('voiceHint').textContent = 'Not hearing anything yet. Speak close to the phone, or try the ' +
+          (voice.lang ? 'English' : 'বাংলা') + ' button above.';
+      }
+    }, 7000);
+  }
+
+  function startKeyboard() {
+    voice.on = true; voice.live = false;
+    $('voiceTitle').textContent = 'Use your keyboard’s mic';
+    $('voiceHint').textContent = (IS_APP ? 'This browser can’t listen by itself. ' : 'This screen can’t use the microphone itself. ') + 'Tap the 🎤 on your phone’s keyboard, speak (like “cha 20 taka”), and it is added 2 seconds after you stop.';
+    $('voicePanel').classList.add('kbd');
+    $('voiceOpen').hidden = IS_APP || diag.cap !== 'no';
+    setVoiceUI(false);
+    paintDiag();
+    input.focus();
+  }
+
+  function startLive() {
+    voice.on = true; voice.live = true; voice.userStop = false; voice.restarts = 0; voice.adopted = '';
+    $('voicePanel').classList.remove('kbd');
+    $('voiceOpen').hidden = true;
+    $('voiceTitle').textContent = 'Starting…';
+    $('voiceHint').textContent = 'Say “cha 20 taka”, or several at once like “invest 1000 bhara 30”. It is added when you pause.';
+    diag.state = 'starting'; diag.reason = ''; paintDiag();
+    setVoiceUI(false);
+    dict.start(voice.lang ? { language: voice.lang } : undefined)
+      .catch(function (e) { diag.reason = e && e.code; paintDiag(); endLive(e && e.code); });
+  }
+
+  function endLive(reason) {
+    if (!voice.live) return;
+    clearTimeout(voice.stale);
+    if (partial) adoptPartial(true);
+    voice.live = false; voice.on = false; partial = '';
+    flushVoice();
+    setVoiceUI(false);
+    if (reason === 'not_granted') {
+      say(IS_APP ? 'Voice Cal isn’t allowed to use the mic. Allow it in your phone’s settings (Apps › Voice Cal › Permissions), or use your keyboard’s mic.'
+        : 'The microphone is off for this page, so use the mic on your keyboard instead.', 8000);
+      startKeyboard();
+    } else if (reason === 'unavailable') {
+      if (voice.lang) {
+        voice.lang = ''; saveLang(); paintLang();
+        say('বাংলা listening isn’t available here. Switched to English. Tap the mic to start again.', 7000);
+      } else {
+        dict = null; diag.cap = 'no'; diag.why = 'not offered for this account or language';
+        say('Live listening isn’t available here, so use the mic on your keyboard instead.', 6000);
+        startKeyboard();
+      }
+    } else if (reason === 'hidden' || reason === 'time_limit') {
+      say('Voice mode stopped when the page was hidden. Tap the mic to start again.', 6000);
+    } else if (reason === 'rate_limited') {
+      say('The mic is busy right now. Try again in a moment.');
+    } else if (reason === 'upstream_error') {
+      say('Voice stopped because of a mic or connection problem. Tap the mic to try again.', 6000);
+    } else if (reason === 'dismissed') {
+      say('Voice Cal needs your OK to use the mic. Tap the mic again and choose Allow.', 7000);
+    } else if (reason === 'restart_failed') {
+      say('Listening paused. Tap the mic to keep going.', 6000);
+    } else if (reason && reason !== 'stopped' && reason !== 'viewer_stopped') {
+      say('Listening stopped (' + reason + '). Tap the mic to start again.', 6000);
+    }
+  }
+
+  // Keep listening: when the mic goes quiet on its own (silence, time limit), start it again.
+  var NO_RESTART = ['stopped', 'viewer_stopped', 'hidden', 'not_granted', 'unavailable', 'rate_limited', 'dismissed', 'upstream_error'];
+  function tryRestart(reason) {
+    if (!voice.live || voice.userStop || NO_RESTART.indexOf(reason) >= 0 || voice.restarts >= (IS_APP ? 12 : 6)) return false;
+    voice.restarts++;
+    flushVoice();
+    $('voiceTitle').textContent = 'Still listening…';
+    dict.start(voice.lang ? { language: voice.lang } : undefined)
+      .catch(function (e) { voice.restarting = false; diag.reason = e && e.code; paintDiag(); endLive('restart_failed'); });
+    return true;
+  }
+
+  // Some phones send only live guesses and settle the phrase late (or never).
+  // A guess that hasn't changed for 2 seconds is taken as said.
+  function adoptPartial(noSave) {
+    var t = (partial || '').trim();
+    if (!t) return;
+    voice.adopted = t.toLowerCase();
+    partial = '';
+    input.value = (input.value + ' ' + t).trim();
+    diag.heard++; paintDiag();
+    renderPreview();
+    if (!noSave && voice.on) scheduleVoiceCommit(300);
+  }
+
+  function stopVoice() {
+    voice.userStop = true;
+    if (voice.live && dict) {
+      $('voiceTitle').textContent = 'Finishing…';
+      dict.stop().catch(function () {}).then(function () { endLive('stopped'); });
+    } else {
+      voice.on = false;
+      flushVoice();
+      setVoiceUI(false);
+    }
+  }
+
+  // The phone app has no Claude dictation, so it uses the browser's own speech recognition,
+  // wrapped to look the same (start/stop/onPartial/onFinal/onState). One phrase per session;
+  // voice mode starts the next one by itself.
+  function webSpeech() {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return null;
+    var L = { p: [], f: [], s: [] }, rec = null, reason = null;
+    var emit = function (k, v) { L[k].forEach(function (fn) { try { fn(v); } catch (e) {} }); };
+    var ERR = { 'not-allowed': 'not_granted', 'service-not-allowed': 'not_granted', 'no-speech': 'silence', 'audio-capture': 'upstream_error',
+                'network': 'upstream_error', 'aborted': 'stopped', 'language-not-supported': 'unavailable' };
+    return {
+      start: function (opt) {
+        return new Promise(function (resolve, reject) {
+          if (rec) { try { rec.abort(); } catch (e) {} }
+          var r = new SR(), started = false;
+          rec = r; reason = null;
+          r.lang = opt && opt.language === 'bn' ? 'bn-BD' : 'en-IN';
+          r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+          r.onstart = function () { started = true; emit('s', { state: 'listening' }); resolve(); };
+          r.onresult = function (ev) {
+            var interim = '';
+            for (var i = ev.resultIndex; i < ev.results.length; i++) {
+              var res = ev.results[i];
+              if (res.isFinal) emit('f', { text: ' ' + res[0].transcript });
+              else interim += res[0].transcript;
+            }
+            emit('p', { text: interim });
+          };
+          r.onerror = function (ev) {
+            if (rec !== r) return;
+            reason = ERR[ev.error] || ev.error;
+            if (!started) reject({ code: reason });
+          };
+          r.onend = function () {
+            if (rec !== r) return;
+            rec = null;
+            emit('s', { state: 'idle', reason: reason || 'ended' });
+          };
+          emit('s', { state: 'starting' });
+          try { r.start(); } catch (e) { rec = null; reject({ code: 'upstream_error' }); }
+        });
+      },
+      stop: function () {
+        return new Promise(function (resolve) {
+          var r = rec;
+          if (!r) { resolve(); return; }
+          reason = 'stopped';
+          var t = setTimeout(resolve, 1500);
+          r.addEventListener('end', function () { clearTimeout(t); resolve(); });
+          try { r.stop(); } catch (e) { resolve(); }
+        });
+      },
+      onPartial: function (fn) { L.p.push(fn); },
+      onFinal: function (fn) { L.f.push(fn); },
+      onState: function (fn) { L.s.push(fn); }
+    };
+  }
+
+  var inClaudeApp = /Claude/i.test(navigator.userAgent);
+  var isSafari = /Safari/i.test(navigator.userAgent) && !/Chrome|CriOS|Chromium|Android/i.test(navigator.userAgent);
+  (IS_APP ? Promise.resolve(webSpeech()) : useCap('dictation')).then(function (d) {
+    if (!d) {
+      if (IS_APP) {
+        diag.cap = 'no';
+        diag.why = isSafari ? 'Safari can’t listen here — install the app from Chrome' : 'this browser has no speech recognition — use Chrome';
+        paintDiag();
+        return;
+      }
+      diag.cap = 'no';
+      diag.why = inClaudeApp ? 'Claude app — open the link in Chrome for live listening'
+        : isSafari ? 'Safari — open the link in Chrome for live listening'
+        : 'this browser or phone language isn’t supported for live listening';
+      paintDiag();
+      return;
+    }
+    dict = d; diag.cap = 'yes'; paintDiag();
+    d.onPartial(function (e) {
+      partial = e.text || '';
+      clearTimeout(voice.stale);
+      if (partial) {
+        clearTimeout(voice.timer); clearTimeout(hearWatch);
+        if (voice.live) voice.stale = setTimeout(function () { adoptPartial(false); }, 2000);
+      }
+      renderPreview();
+    });
+    d.onFinal(function (e) {
+      clearTimeout(voice.stale);
+      partial = '';
+      var t = e.text || '';
+      if (voice.adopted) {
+        // This phrase was already taken from the live guess: keep only any new words.
+        var tn = t.trim().toLowerCase(), a = voice.adopted;
+        voice.adopted = '';
+        if (tn === a || a.indexOf(tn) === 0) t = '';
+        else if (tn.indexOf(a) === 0) t = ' ' + t.trim().slice(a.length);
+      }
+      if (t.trim()) { diag.heard++; voice.restarts = 0; paintDiag(); }
+      input.value = (input.value + t).replace(/^\s+/, '');
+      renderPreview();
+      if (voice.on) scheduleVoiceCommit(1300);
+    });
+    d.onState(function (e) {
+      diag.state = e.state; if (e.reason) diag.reason = e.reason; paintDiag();
+      if (!voice.live) return;
+      if (e.state === 'listening') { voice.restarting = false; $('voiceTitle').textContent = 'Listening'; setVoiceUI(true); watchHearing(); }
+      else if (e.state === 'starting') { $('voiceTitle').textContent = 'Starting…'; }
+      else if (e.state === 'finishing') { $('voiceTitle').textContent = 'Finishing…'; }
+      else if (e.state === 'idle') {
+        if (voice.restarting) { voice.restarting = false; partial = ''; flushVoice(); return; }
+        if (tryRestart(e.reason)) return;
+        endLive(e.reason);
+      }
+    });
+  });
+
+  mic.addEventListener('click', function () {
+    if (voice.on) { stopVoice(); return; }
+    if (dict) startLive(); else startKeyboard();
+  });
+  $('voiceStop').addEventListener('click', stopVoice);
+  $('voiceUrl').textContent = PAGE_URL;
+  $('voiceUrlLink').href = PAGE_URL;
+  $('voiceCopy').addEventListener('click', function () {
+    var done = function () { say('Link copied. Open Chrome, paste it in the address bar, then tap the mic there.', 7000); };
+    try {
+      navigator.clipboard.writeText(PAGE_URL).then(done, function () { say('Press and hold the link above to copy it.', 6000); });
+    } catch (e) { say('Press and hold the link above to copy it.', 6000); }
+  });
+
+  $('langSwitch').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-lang]');
+    if (!b) return;
+    var lang = b.getAttribute('data-lang');
+    if (lang === voice.lang) return;
+    voice.lang = lang; saveLang(); paintLang();
+    if (voice.live && dict) {
+      voice.restarting = true;
+      dict.stop().catch(function () {});
+      dict.start(lang ? { language: lang } : undefined).catch(function (e) { voice.restarting = false; endLive(e && e.code); });
+    }
+  });
+
+  // ---------- sheets: shared ----------
+  function openDlg(d) {
+    if (voice.on) stopVoice();
+    d.querySelectorAll('.sheet-err').forEach(function (p) { p.hidden = true; });
+    try { d.showModal(); } catch (e) { d.setAttribute('open', ''); }
+  }
+  function closeDlg(d) { if (d.open) d.close(); }
+  function sheetErr(id, msg) { var p = $(id); p.textContent = msg; p.hidden = false; }
+  Array.prototype.forEach.call(document.querySelectorAll('dialog.sheet'), function (d) {
+    d.addEventListener('click', function (ev) {
+      if (ev.target === d || ev.target.closest('[data-close]')) closeDlg(d);
+    });
+  });
+  function amountFrom(v) { var n = P.amount(v); return (n == null || !isFinite(n)) ? null : n; }
+  var r2 = function (n) { return Math.round(n * 100) / 100; };
+  var DEFAULT_LABEL = { expense: 'Expense', budget_set: 'Monthly budget', budget_add: 'Budget change', invest: 'Investment', loan: 'Loan', due: 'Due', save: 'Savings' };
+
+  // ---------- change one entry ----------
+  var editing = null, editDelArmed = false;
+  var DIR_NAMES = {
+    expense: ['Spent', 'Refund (lowers spending)'], budget_add: ['Add to budget', 'Lower budget'], invest: ['Put in', 'Take out'],
+    loan: ['Borrowed (you owe more)', 'Paid back (you owe less)'], due: ['Lent / they owe you more', 'They paid you back'], save: ['Put in', 'Took out']
+  };
+  function syncDir() {
+    var k = $('editKind').value, names = DIR_NAMES[k];
+    $('editLabelName').textContent = k === 'loan' ? 'Who you owe' : k === 'due' ? 'Who owes you' : k === 'save' ? 'What it is for' : 'Name';
+    $('editDirWrap').hidden = !names;
+    if (names) { $('editDir').options[0].textContent = names[0]; $('editDir').options[1].textContent = names[1]; }
+  }
+  function resetEditDelete() { editDelArmed = false; $('editDelete').textContent = 'Delete'; }
+  function openEdit(e) {
+    editing = e;
+    resetEditDelete();
+    $('editKind').value = e.kind;
+    $('editDir').value = e.amount < 0 ? '-1' : '1';
+    $('editLabel').value = POT[e.kind] ? potName(e) : (e.label || '');
+    $('editAmount').value = String(Math.abs(e.amount));
+    syncDir();
+    var dt = dayTitle(e.day);
+    $('editHint').textContent = 'Added ' + (dt === 'Today' || dt === 'Yesterday' ? dt.toLowerCase() : 'on ' + dt) + ' at ' +
+      new Date(e.ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + (e.text ? ' from “' + e.text + '”' : '') + '.';
+    openDlg($('editDlg'));
+  }
+  $('editKind').addEventListener('change', syncDir);
+  $('editForm').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    if (!editing || !store) return;
+    var a = amountFrom($('editAmount').value);
+    if (a == null) { sheetErr('editErr', 'Type an amount, like 250.'); return; }
+    var kind = $('editKind').value;
+    var sign = DIR_NAMES[kind] ? +$('editDir').value : 1;
+    var data = { kind: kind, amount: r2(Math.abs(a) * sign), label: $('editLabel').value.trim() || DEFAULT_LABEL[kind] };
+    try {
+      await store.update(editing.id, data);
+      closeDlg($('editDlg'));
+      say('Saved: ' + itemText(data), 3000);
+    } catch (e) { sheetErr('editErr', 'Could not save the change (' + (e && e.code || 'error') + '). Try again.'); }
+  });
+  $('editDelete').addEventListener('click', async function () {
+    if (!editing || !store) return;
+    if (!editDelArmed) { editDelArmed = true; $('editDelete').textContent = 'Tap again to delete'; return; }
+    try {
+      await store.remove(editing.id);
+      closeDlg($('editDlg'));
+      say('Deleted', 2500);
+    } catch (e) { sheetErr('editErr', 'Could not delete it (' + (e && e.code || 'error') + ').'); }
+  });
+
+  // ---------- type a new total ----------
+  var totalWhich = null;
+  Array.prototype.forEach.call(document.querySelectorAll('[data-total]'), function (b) {
+    b.addEventListener('click', function () { openTotal(b.getAttribute('data-total')); });
+  });
+  function openTotal(which) {
+    totalWhich = which;
+    var s = P.summarize(allEntries(), state.month), m = monthName(state.month);
+    var cfg = {
+      budget: { t: 'Change budget', l: 'Budget for ' + m + ' (৳)', v: s.budget,
+        h: 'It stays the same for the next months until you change it again.' },
+      spent: { t: 'Change spent', l: 'Total spent in ' + m + ' (৳)', v: s.spent,
+        h: 'Your entries stay as they are. One “Adjusted by hand” entry makes up the difference.' },
+      invest: { t: 'Change invested', l: 'Total invested (৳)', v: s.investTotal,
+        h: 'Your entries stay as they are. One “Adjusted by hand” entry makes up the difference.' },
+      loan: { t: 'Loan · money you owe', l: 'Total you owe now (৳)', v: s.loanTotal,
+        h: 'Say “Rahim theke 5000 loan nilam” to add, “Rahim ke 1000 ferot dilam” or “kisti 2000” when you pay back. To fix the total, type it below.' },
+      due: { t: 'Dues · money owed to you', l: 'Total owed to you now (৳)', v: s.dueTotal,
+        h: 'Say “Karim 500 pabo” or “Karim ke 500 dhar dilam” to add, “Karim 500 ferot dilo” when it comes back. To fix the total, type it below.' },
+      save: { t: 'Savings', l: 'Total saved now (৳)', v: s.saveTotal,
+        h: 'Say “save 2000” to add, “savings theke 500 tullam” to take out. To fix the total, type it below.' }
+    }[which];
+    var box = $('totalPeople');
+    box.textContent = '';
+    var plist = POT[which] ? people(which) : [];
+    plist.forEach(function (x) {
+      var r = document.createElement('div'), n = document.createElement('span'), a = document.createElement('b');
+      n.textContent = x.name || (which === 'save' ? 'General' : 'Not named');
+      a.textContent = money(x.sum);
+      r.appendChild(n); r.appendChild(a); box.appendChild(r);
+    });
+    box.hidden = !plist.length || (plist.length === 1 && !plist[0].name);
+    $('totalTitle').textContent = cfg.t;
+    $('totalLabel').textContent = cfg.l;
+    $('totalHint').textContent = cfg.h;
+    $('totalAmount').value = String(cfg.v);
+    openDlg($('totalDlg'));
+  }
+  // Balance per person (loan, dues) or per purpose (savings), up to the month on screen.
+  function people(kind) {
+    var m = new Map();
+    allEntries().forEach(function (e) {
+      if (e.kind !== kind || e.month > state.month) return;
+      var n = potName(e), key = n.toLowerCase();
+      var cur = m.get(key) || { name: n, sum: 0 };
+      cur.sum = r2(cur.sum + e.amount); m.set(key, cur);
+    });
+    return Array.from(m.values()).filter(function (x) { return x.sum !== 0; })
+      .sort(function (a, b) { return Math.abs(b.sum) - Math.abs(a.sum); });
+  }
+  var TOTAL_OF = { spent: ['expense', 'spent'], invest: ['invest', 'investTotal'], loan: ['loan', 'loanTotal'], due: ['due', 'dueTotal'], save: ['save', 'saveTotal'] };
+  $('totalForm').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    if (!store) return;
+    var a = amountFrom($('totalAmount').value);
+    if (a == null) { sheetErr('totalErr', 'Type an amount, like 8000.'); return; }
+    var s = P.summarize(allEntries(), state.month);
+    var it;
+    if (totalWhich === 'budget') {
+      if (s.hasBudget && r2(a) === s.budget) { closeDlg($('totalDlg')); return; }
+      it = { kind: 'budget_set', amount: r2(a), label: 'Budget (set by hand)' };
+    } else {
+      var t = TOTAL_OF[totalWhich];
+      var diff = r2(a - s[t[1]]);
+      if (diff === 0) { closeDlg($('totalDlg')); return; }
+      it = { kind: t[0], amount: diff, label: 'Adjusted by hand' };
+    }
+    var isNow = state.month === monthKey(new Date());
+    var p = state.month.split('-');
+    var day = isNow ? dayKey(new Date()) : dayKey(new Date(+p[0], +p[1], 0));   // past month: its last day
+    try {
+      var id = await store.add({ kind: it.kind, amount: it.amount, label: it.label, text: '', month: state.month, day: day, ts: Date.now() });
+      closeDlg($('totalDlg'));
+      showToast({ added: [{ id: id, it: it }], removed: 0 });
+    } catch (e) { sheetErr('totalErr', 'Could not save that (' + (e && e.code || 'error') + '). Try again.'); }
+  });
+
+  // ---------- reset ----------
+  var resetArmed = null, resetTimer = null, resetting = false;
+  var RESET_TEXT = { month: '', all: 'Clear everything (all months)' };
+  function disarmReset() {
+    resetArmed = null; clearTimeout(resetTimer);
+    $('resetMonth').textContent = RESET_TEXT.month;
+    $('resetAll').textContent = RESET_TEXT.all;
+  }
+  $('resetBtn').addEventListener('click', function () {
+    RESET_TEXT.month = 'Clear ' + monthName(state.month) + ' only';
+    disarmReset();
+    $('resetProgress').hidden = true;
+    openDlg($('resetDlg'));
+  });
+  async function idsFor(scope) {
+    if (state.mode === 'cloud') {
+      var snap = await (scope === 'month' ? coll.where('month', '==', state.month) : coll).get();
+      return snap.docs.map(function (d) { return d.id; });
+    }
+    return Array.from(state.buckets.local.values())
+      .filter(function (e) { return scope === 'all' || e.month === state.month; })
+      .map(function (e) { return e.id; });
+  }
+  async function onReset(scope) {
+    if (resetting || !store) return;
+    var btn = scope === 'month' ? $('resetMonth') : $('resetAll');
+    if (resetArmed !== scope) {
+      disarmReset();
+      resetArmed = scope;
+      var ids0 = null;
+      try { ids0 = await idsFor(scope); } catch (e) {}
+      if (resetArmed !== scope) return;
+      if (ids0 && !ids0.length) { disarmReset(); sheetErr('resetErr', 'There is nothing to clear.'); return; }
+      btn.textContent = 'Tap again to delete ' + (ids0 ? ids0.length + (ids0.length === 1 ? ' entry' : ' entries') : 'them');
+      resetTimer = setTimeout(disarmReset, 6000);
+      return;
+    }
+    clearTimeout(resetTimer); resetArmed = null; resetting = true;
+    $('resetMonth').disabled = $('resetAll').disabled = true;
+    var done = 0;
+    try {
+      for (var round = 0; round < 30; round++) {
+        var ids = await idsFor(scope);
+        if (!ids.length) break;
+        for (var i = 0; i < ids.length; i += 5) {
+          await Promise.all(ids.slice(i, i + 5).map(function (id) { return store.remove(id); }));
+          done += Math.min(5, ids.length - i);
+          $('resetProgress').textContent = 'Deleted ' + done + '…';
+          $('resetProgress').hidden = false;
+        }
+      }
+      closeDlg($('resetDlg'));
+      say(scope === 'all' ? 'Everything is cleared. Start again with “budget 8000”.' : monthName(state.month) + ' is cleared.', 5000);
+    } catch (e) {
+      sheetErr('resetErr', 'Stopped after ' + done + ' (' + (e && e.code || 'error') + '). Tap again to finish.');
+    } finally {
+      resetting = false;
+      $('resetMonth').disabled = $('resetAll').disabled = false;
+      disarmReset();
+    }
+  }
+  $('resetMonth').addEventListener('click', function () { onReset('month'); });
+  $('resetAll').addEventListener('click', function () { onReset('all'); });
+
+  // ---------- install on the phone (app mode only) ----------
+  var installEvt = null;
+  var standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  var isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  var installHidden = false;
+  try { installHidden = localStorage.getItem('voice-cal-install-hide') === '1'; } catch (e) {}
+  function showInstall(text, canTap) {
+    if (!IS_APP || standalone || installHidden) return;
+    $('installText').textContent = text;
+    $('installBtn').hidden = !canTap;
+    $('installBar').hidden = false;
+  }
+  window.addEventListener('beforeinstallprompt', function (ev) {
+    ev.preventDefault(); installEvt = ev;
+    showInstall('Install Voice Cal on this phone: one tap to open, no browser.', true);
+  });
+  window.addEventListener('appinstalled', function () { $('installBar').hidden = true; say('Installed. Open Voice Cal from your home screen.', 6000); });
+  $('installBtn').addEventListener('click', function () {
+    if (!installEvt) return;
+    installEvt.prompt();
+    installEvt.userChoice.then(function (c) { if (c && c.outcome === 'accepted') $('installBar').hidden = true; }).catch(function () {});
+    installEvt = null;
+  });
+  $('installClose').addEventListener('click', function () {
+    $('installBar').hidden = true;
+    try { localStorage.setItem('voice-cal-install-hide', '1'); } catch (e) {}
+  });
+  if (IS_APP && !standalone) {
+    if (isIOS) showInstall('To install: tap the Share button below, then “Add to Home Screen”.', false);
+    else setTimeout(function () { if (!installEvt) showInstall('To install: open the ⋮ menu in Chrome, then tap “Install app” or “Add to Home screen”.', false); }, 4000);
+  }
+
+  // ---------- backup and move ----------
+  var KINDS = ['expense', 'budget_set', 'budget_add', 'invest', 'loan', 'due', 'save'];
+  async function savedEntries() {
+    if (state.mode === 'cloud') {
+      var snap = await coll.get();
+      return snap.docs.map(function (d) { return d.data(); }).filter(Boolean);
+    }
+    return allEntries();
+  }
+  function entryKey(e) { return e.kind + '|' + e.amount + '|' + e.ts; }
+  function backupMsg(t) { var m = $('backupMsg'); m.textContent = t; m.hidden = !t; }
+  $('backupBtn').addEventListener('click', function () { $('backupText').value = ''; backupMsg(''); openDlg($('backupDlg')); });
+  $('backupCopy').addEventListener('click', async function () {
+    var list;
+    try { list = await savedEntries(); } catch (e) { sheetErr('backupErr', 'Could not read your entries (' + (e && e.code || 'error') + ').'); return; }
+    var text = 'VOICECAL1:' + JSON.stringify(list.map(function (e) {
+      return { kind: e.kind, amount: e.amount, label: e.label || '', text: e.text || '', month: e.month, day: e.day, ts: e.ts };
+    }));
+    var fallback = function () {
+      $('backupText').value = text; $('backupText').focus(); $('backupText').select();
+      backupMsg('Your ' + list.length + ' entries are in the box above. Select all and copy.');
+    };
+    try {
+      navigator.clipboard.writeText(text).then(function () {
+        backupMsg('Copied ' + list.length + ' entries. Paste them into WhatsApp (to yourself) or notes to keep them.');
+      }, fallback);
+    } catch (e) { fallback(); }
+  });
+  $('backupForm').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    if (!store) return;
+    var raw = $('backupText').value.trim().replace(/^VOICECAL1:/, '');
+    var arr;
+    try { arr = JSON.parse(raw); } catch (e) { arr = null; }
+    if (!Array.isArray(arr)) { sheetErr('backupErr', 'That doesn’t look like a Voice Cal backup. Paste the whole text that starts with VOICECAL1.'); return; }
+    var have;
+    try { have = new Set((await savedEntries()).map(entryKey)); } catch (e) { have = new Set(allEntries().map(entryKey)); }
+    var good = arr.filter(function (e) {
+      return e && KINDS.indexOf(e.kind) >= 0 && typeof e.amount === 'number' && isFinite(e.amount) &&
+        /^\d{4}-\d{2}$/.test(e.month) && /^\d{4}-\d{2}-\d{2}$/.test(e.day) && typeof e.ts === 'number' && !have.has(entryKey(e));
+    });
+    if (!good.length) { backupMsg('Nothing new to bring in: all ' + arr.length + ' entries are already here.'); return; }
+    $('backupIn').disabled = true;
+    var done = 0;
+    try {
+      for (var i = 0; i < good.length; i++) {
+        var e = good[i];
+        await store.add({ kind: e.kind, amount: e.amount, label: String(e.label || '').slice(0, 80), text: String(e.text || '').slice(0, 200), month: e.month, day: e.day, ts: e.ts });
+        done++;
+        if (done % 10 === 0) backupMsg('Brought in ' + done + ' of ' + good.length + '…');
+      }
+      $('backupText').value = '';
+      backupMsg('Brought in ' + done + ' entries' + (arr.length > done ? ' (' + (arr.length - done) + ' were already here)' : '') + '.');
+      render();
+    } catch (e2) {
+      sheetErr('backupErr', 'Stopped after ' + done + ' (' + (e2 && e2.code || 'error') + '). Tap again to bring in the rest.');
+    } finally { $('backupIn').disabled = false; }
+  });
+
+  // keep the ledger clear of the docked input
+  var dock = $('form');
+  var setDock = function () { document.documentElement.style.setProperty('--dock-h', dock.offsetHeight + 'px'); };
+  if ('ResizeObserver' in window) new ResizeObserver(setDock).observe(dock);
+  setDock();
+
+  render();
+  renderPreview();
+  startCloud().catch(function () { startLocal('Saving on this device only.'); });
+})();
+</script>
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});</script>
