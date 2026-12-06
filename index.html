@@ -163,6 +163,19 @@
   .installbar span { flex: 1; min-width: 12em; font-size: 14px; }
   .installbar button { min-height: 40px; border: 0; border-radius: 10px; padding: 0 16px; background: var(--accent); color: var(--accent-ink); font: 600 15px var(--font-body); cursor: pointer; }
   .installbar .x { background: none; color: var(--muted); padding: 0 8px; font-size: 18px; }
+  .calc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .calc-screen { background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; text-align: right; min-height: 92px;
+                 display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; }
+  .calc-expr { font-family: var(--font-num); font-size: clamp(22px, 7vw, 32px); font-weight: 600; line-height: 1.15; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+  .calc-res { font-family: var(--font-num); font-size: 18px; color: var(--muted); min-height: 1.4em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .calc-res.err { color: var(--spend); font-family: var(--font-body); font-size: 15px; }
+  .keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .keys button { min-height: 54px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+                 font: 600 22px var(--font-num); cursor: pointer; touch-action: manipulation; }
+  .keys button:active { transform: scale(.97); }
+  .keys .op { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .keys .fn { background: var(--bg); color: var(--muted); font-size: 18px; }
+  .keys .eq { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   .people { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .people div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 14px; }
   .people div:first-child { border-top: 0; }
@@ -291,6 +304,9 @@
     </div>
     <div class="entry">
       <input id="entry" type="text" enterkeyhint="send" placeholder="cha 20, bhaara 50 …" aria-label="What did you spend, add, invest, borrow, lend or save?">
+      <button type="button" class="mic" id="calcBtn" aria-label="Open calculator">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M8.5 6.5h7"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h.01M15.5 18h.01"/></svg>
+      </button>
       <button type="button" class="mic" id="mic" aria-label="Start voice mode" aria-pressed="false">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none"/><path d="M5 11a7 7 0 0 0 14 0" fill="none"/><path d="M12 18v3" fill="none"/></svg>
       </button>
@@ -344,6 +360,30 @@
   </form>
 </dialog>
 
+<dialog class="sheet" id="calcDlg" aria-labelledby="calcTitle">
+  <form id="calcForm" autocomplete="off">
+    <div class="calc-head"><h3 id="calcTitle">Calculator</h3><button type="button" class="btn" data-close>Close</button></div>
+    <div class="calc-screen" aria-live="polite"><div class="calc-expr" id="calcExpr">0</div><div class="calc-res" id="calcRes"></div></div>
+    <div class="keys" id="calcKeys">
+      <button type="button" class="fn" data-k="C" aria-label="Clear">C</button>
+      <button type="button" class="fn" data-k="()" aria-label="Brackets">( )</button>
+      <button type="button" class="fn" data-k="%" aria-label="Percent">%</button>
+      <button type="button" class="op" data-k="÷" aria-label="Divide">÷</button>
+      <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button>
+      <button type="button" class="op" data-k="×" aria-label="Multiply">×</button>
+      <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button>
+      <button type="button" class="op" data-k="−" aria-label="Minus">−</button>
+      <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button>
+      <button type="button" class="op" data-k="+" aria-label="Plus">+</button>
+      <button type="button" class="fn" data-k="⌫" aria-label="Delete last">⌫</button>
+      <button type="button" data-k="0">0</button>
+      <button type="button" data-k=".">.</button>
+      <button type="button" class="eq" data-k="=" aria-label="Equals">=</button>
+    </div>
+    <button type="button" class="btn primary" id="calcUse" disabled>Put the answer in the entry box</button>
+  </form>
+</dialog>
+
 <dialog class="sheet" id="backupDlg" aria-labelledby="backupTitle">
   <form id="backupForm" autocomplete="off">
     <h3 id="backupTitle">Backup and move</h3>
@@ -377,7 +417,7 @@
   </form>
 </dialog>
 
-<script src="parser.js?v=c2303ac1eb"></script>
+<script src="parser.js?v=f1de1d8955"></script>
 <script>
 (function () {
   'use strict';
@@ -1304,6 +1344,119 @@
   }
   $('resetMonth').addEventListener('click', function () { onReset('month'); });
   $('resetAll').addEventListener('click', function () { onReset('all'); });
+
+  // ---------- calculator ----------
+  // Keys build a text expression; a small parser works it out (no eval). "200 + 10%" is 220, like a phone calculator.
+  var calc = { expr: '', done: false };
+  var OPS = '+−×÷';
+  function calcEval(src) {
+    var t = src.replace(/\s+/g, ''), i = 0;
+    function peek() { return t[i]; }
+    function num() {
+      var m = /^\d*\.?\d+|^\d+\./.exec(t.slice(i));
+      if (!m) throw new Error('bad');
+      i += m[0].length;
+      return parseFloat(m[0]);
+    }
+    function factor() {
+      var neg = false;
+      while (peek() === '−' || peek() === '-') { neg = !neg; i++; }
+      var v, pct = false;
+      if (peek() === '(') { i++; v = expr(); if (peek() === ')') i++; }
+      else v = num();
+      if (peek() === '%') { i++; pct = true; }
+      return { v: neg ? -v : v, pct: pct };
+    }
+    function term() {
+      var f = factor(), v = f.pct ? f.v / 100 : f.v, single = f;
+      while (peek() === '×' || peek() === '÷') {
+        var op = t[i++], g = factor(), gv = g.pct ? g.v / 100 : g.v;
+        if (op === '÷' && gv === 0) throw new Error('zero');
+        v = op === '×' ? v * gv : v / gv; single = null;
+      }
+      return { v: v, pct: single && single.pct, raw: single && single.v };
+    }
+    function expr() {
+      var a = term().v;
+      while (peek() === '+' || peek() === '−' || peek() === '-') {
+        var op = t[i++], b = term();
+        var bv = b.pct ? a * b.raw / 100 : b.v;      // 200 + 10% = 220
+        a = op === '+' ? a + bv : a - bv;
+      }
+      return a;
+    }
+    var v = expr();
+    if (i < t.length) throw new Error('bad');
+    return Math.round(v * 1e8) / 1e8;
+  }
+  function calcResult() {
+    var e = calc.expr.replace(/[+−×÷(]+$/, '');
+    var open = (e.match(/\(/g) || []).length - (e.match(/\)/g) || []).length;
+    for (var k = 0; k < open; k++) e += ')';
+    if (!e || !/\d/.test(e)) return { none: true };
+    try { return { v: calcEval(e) }; } catch (err) { return { err: err.message === 'zero' ? 'Can’t divide by 0' : 'Not finished yet' }; }
+  }
+  function paintCalc() {
+    $('calcExpr').textContent = calc.expr || '0';
+    var r = calcResult(), res = $('calcRes');
+    res.classList.toggle('err', !!r.err);
+    var simple = /^[\d.]+$/.test(calc.expr);
+    res.textContent = r.err ? r.err : (r.none || (simple && !calc.done)) ? '' : (calc.done ? '' : '= ') + nf.format(r.v);
+    var ok = !r.err && !r.none && isFinite(r.v);
+    $('calcUse').disabled = !ok;
+    $('calcUse').textContent = ok ? 'Put ' + nf.format(r.v) + ' in the entry box' : 'Put the answer in the entry box';
+  }
+  function calcKey(k) {
+    var e = calc.expr, last = e.slice(-1);
+    if (k === 'C') { calc.expr = ''; calc.done = false; }
+    else if (k === '⌫') { calc.expr = calc.done ? '' : e.slice(0, -1); calc.done = false; }
+    else if (k === '=') {
+      var r = calcResult();
+      if (!r.err && !r.none) { calc.expr = String(r.v).replace('-', '−'); calc.done = true; }
+    } else if (OPS.indexOf(k) >= 0) {
+      calc.done = false;
+      if (!e) { if (k === '−') calc.expr = '−'; }
+      else if (OPS.indexOf(last) >= 0) calc.expr = (k === '−' && last !== '−' && last !== '+') ? e + k : e.slice(0, -1) + k;
+      else if (last === '(') { if (k === '−') calc.expr = e + k; }
+      else calc.expr = e + k;
+    } else if (k === '%') {
+      if (/[\d)]$/.test(e)) calc.expr = e + '%';
+      calc.done = false;
+    } else if (k === '()') {
+      var open = (e.match(/\(/g) || []).length - (e.match(/\)/g) || []).length;
+      if (calc.done) { calc.expr = '('; calc.done = false; }
+      else if (open > 0 && /[\d)%]$/.test(e)) calc.expr = e + ')';
+      else calc.expr = e + (/[\d)%]$/.test(e) ? '×(' : '(');
+    } else {   // digit or point
+      if (calc.done) { e = ''; calc.done = false; }
+      var lastNum = (/[\d.]*$/.exec(e) || [''])[0];
+      if (k === '.' && lastNum.indexOf('.') >= 0) return;
+      if (/[)%]$/.test(e)) e += '×';
+      calc.expr = e + (k === '.' && !lastNum ? '0.' : k);
+    }
+    paintCalc();
+  }
+  $('calcKeys').addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-k]');
+    if (b) calcKey(b.getAttribute('data-k'));
+  });
+  $('calcDlg').addEventListener('keydown', function (ev) {
+    var map = { '*': '×', 'x': '×', '/': '÷', '-': '−', '+': '+', 'Enter': '=', '=': '=', 'Backspace': '⌫', 'Escape': null, 'Delete': 'C', '%': '%', '.': '.', ',': '.', '(': '()', ')': '()' };
+    var k = /^\d$/.test(ev.key) ? ev.key : map[ev.key];
+    if (k) { ev.preventDefault(); calcKey(k); }
+  });
+  $('calcForm').addEventListener('submit', function (ev) { ev.preventDefault(); });
+  $('calcBtn').addEventListener('click', function () { paintCalc(); openDlg($('calcDlg')); });
+  $('calcUse').addEventListener('click', function () {
+    var r = calcResult();
+    if (r.err || r.none) return;
+    var n = String(Math.round(r.v * 100) / 100);
+    input.value = (input.value.trim() + ' ' + n).trim();
+    closeDlg($('calcDlg'));
+    renderPreview();
+    input.focus();
+    say(input.value === n ? 'Now type what it was for, like “bazar ' + n + '”, and tap Add.' : 'Added ' + n + ' to the entry box.', 5000);
+  });
 
   // ---------- install on the phone (app mode only) ----------
   var installEvt = null;
